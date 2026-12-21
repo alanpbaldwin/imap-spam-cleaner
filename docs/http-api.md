@@ -107,7 +107,9 @@ curl "http://localhost:8080/runs/summary?maxage=86400"
 ```
 
 When `inbox` is omitted, an array of summaries will be returned.
+It is empty (`[]`) when no stored run matches, e.g. before the first run or when all runs are older than `maxage`.
 If an inbox is provided, only one summary element will be returned.
+When no stored run of that inbox matches, e.g. for an unknown inbox or when all its runs are older than `maxage`, `404 Not Found` is returned.
 
 ### Fields
 
@@ -115,8 +117,8 @@ If an inbox is provided, only one summary element will be returned.
 |-----------------|--------------------------------------------------------------------------|
 | `inbox`         | IMAP username of the inbox. Inboxes with the same username are combined. |
 | `run_count`     | Number of stored runs for the inbox.                                     |
-| `first_run_at`  | Start time of the first stored run.                                      |
-| `last_run_at`   | Start time of the most recent stored run.                                |
+| `first_run_at`  | Start time of the first stored run, in UTC.                              |
+| `last_run_at`   | Start time of the most recent stored run, in UTC.                        |
 | `message_count` | Total number of messages loaded across runs.                             |
 | `skipped_count` | Total number of skipped messages across runs.                            |
 | `failed_count`  | Total number of failed message analyses.                                 |

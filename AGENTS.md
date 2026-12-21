@@ -13,15 +13,16 @@ go run .                     # needs ./config.yml (copy config.example.yml); cre
 go run . -now                # process every inbox once, ignoring schedules, then exit (no HTTP server)
 go run . -analyze-only       # score only: never mark/move messages, never record runs
 make lint                    # golangci-lint; .golangci.yml sets issues.fix, so it rewrites files
+make test                    # go test ./...
 make fix                     # go fix ./... (modernizers)
 make docs                    # preview docs via Docker on :8000
 make TAG=x.y.z               # multi-arch Docker build (version injected via -ldflags main.version)
 docker compose -f docker-compose.dev.yml up   # local spamd (:783) and rspamd (:11333)
 ```
 
-There are no automated tests yet. Any new ones should use the standard `testing` package (`go test ./...`; single test: `go test ./provider -run TestName`).
+Tests use the standard `testing` package (single test: `go test ./handler -run TestName`). Tests that need the database call `database.Init` on a file in `t.TempDir()` and `database.Close` in `t.Cleanup` (see `initDB` in `handler/run_summary_test.go`); the connection is a package-level global, so these tests must not call `t.Parallel()`.
 
-CI: golangci-lint v2.15.0 with `only-new-issues` (linters: errorlint, gocritic, gocyclo, gosec, usestdlibvars; gofmt/goimports). golangci-lint refuses to run if it was built with an older Go than the `go` directive in `go.mod`, so bump the pin in `.github/workflows/golangci-lint.yml` (and the local install) together with the Go version. Docs CI runs `mkdocs build --strict`, so a broken link or nav entry fails the deploy. `docs/contributing.md` only includes the root `CONTRIBUTING.md` (pymdownx.snippets), so edit the root file.
+CI runs `go test ./...` and golangci-lint v2.15.0 with `only-new-issues` (linters: errorlint, gocritic, gocyclo, gosec, usestdlibvars; gofmt/goimports). golangci-lint refuses to run if it was built with an older Go than the `go` directive in `go.mod`, so bump the pin in `.github/workflows/golangci-lint.yml` (and the local install) together with the Go version. Docs CI runs `mkdocs build --strict`, so a broken link or nav entry fails the deploy. `docs/contributing.md` only includes the root `CONTRIBUTING.md` (pymdownx.snippets), so edit the root file.
 
 ## Architecture
 
@@ -36,7 +37,7 @@ CI: golangci-lint v2.15.0 with `only-new-issues` (linters: errorlint, gocritic, 
   - **TypeSafe** (Jev): a classifier, not a chat model. POSTs JSON to `{url}/v1/systemone` with the rendered prompt as `state` and one yes/no (`noul`) question built from `instructions`. It returns `round(noul * 100)`, i.e. the probability of spam. Its default prompt carries only the message, because the question travels separately.
   - **SpamAssassin**: speaks the spamd `REPORT` protocol (SPAMC/1.5) over raw TCP. The score is mapped linearly from -2…10 to 0…100 and clamped. `maxsize` truncates the raw bytes.
   - **rspamd**: POSTs the raw message to `/checkv2` and returns `round(score / required_score * 100)`, unclamped, so 100 equals rspamd's own threshold. There is no `maxsize`.
-- **Database (`database/`)**: SQLite through pure-Go `modernc.org/sqlite` (the Docker build uses `CGO_ENABLED=0`) and sqlx. The SQL is embedded from `database/queries/` and loaded with `query("run/create")`. Goose migrations live in `queries/migrations`. `migrateDB` migrates up **or down** to exactly `migVersion`, so bump that number with every new migration.
+- **Database (`database/`)**: SQLite through pure-Go `modernc.org/sqlite` (the Docker build uses `CGO_ENABLED=0`) and sqlx. The SQL is embedded from `database/queries/` and loaded with `query("run/create")`. Goose migrations live in `queries/migrations`. `migrateDB` migrates up **or down** to exactly `migVersion`, so bump that number with every new migration. `Init` opens the file with `_time_format=sqlite&_timezone=UTC`, so `time.Time` values are stored as UTC text (`2026-05-23 08:00:00+00:00`; `AddRun` truncates to seconds) and the queries compare them as text; without those parameters the driver writes `time.Time.String()`.
 - **HTTP (`handler/`)**: only `GET /runs/summary?inbox=&maxage=<seconds>` (see `docs/http-api.md`).
 - **Logging (`logx/`)**: a logrus wrapper. Use it instead of `log`/`fmt`.
 

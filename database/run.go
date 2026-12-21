@@ -26,8 +26,12 @@ type RunSummary struct {
 	MovedCount   int    `db:"moved_count"   json:"moved_count"`
 }
 
+// AddRun stores run and sets its ID. Times are stored with second precision.
 func AddRun(run *Run) error {
-	res, err := db.NamedExec(query("run/create"), run)
+	r := *run
+	r.StartedAt = r.StartedAt.Truncate(time.Second)
+	r.FinishedAt = r.FinishedAt.Truncate(time.Second)
+	res, err := db.NamedExec(query("run/create"), r)
 	if err != nil {
 		return err
 	}
@@ -44,7 +48,7 @@ func ListRunSummaries(inbox string, maxAge int) ([]RunSummary, error) {
 	if maxAge > 0 {
 		minDate = new(time.Now().Add(-time.Second * time.Duration(maxAge)))
 	}
-	var summaries []RunSummary
+	summaries := []RunSummary{}
 	if err := db.Select(&summaries, query("run/summary"), inbox, inbox, minDate, minDate); err != nil {
 		return nil, err
 	}
