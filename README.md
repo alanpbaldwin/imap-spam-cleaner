@@ -70,10 +70,24 @@ Feel free to contribute to this project, check the [Contribution Guidelines](CON
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/Paradoxicaly">
+                    <img src="https://avatars.githubusercontent.com/u/91711641?v=4" width="100;" alt="Paradoxicaly"/>
+                    <br />
+                    <sub><b>Derrick Kwan</b></sub>
+                </a>
+            </td>
+            <td align="center">
                 <a href="https://github.com/alanpbaldwin">
                     <img src="https://avatars.githubusercontent.com/u/1648277?v=4" width="100;" alt="alanpbaldwin"/>
                     <br />
                     <sub><b>alanpbaldwin</b></sub>
+                </a>
+            </td>
+            <td align="center">
+                <a href="https://github.com/sarankumar1325">
+                    <img src="https://avatars.githubusercontent.com/u/120080287?v=4" width="100;" alt="sarankumar1325"/>
+                    <br />
+                    <sub><b>sarankumar</b></sub>
                 </a>
             </td>
 		</tr>

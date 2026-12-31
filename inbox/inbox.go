@@ -88,24 +88,20 @@ func processInbox(ctx app.Context, inbox app.Inbox, prov app.Provider) {
 	logx.Infof("Loaded %d messages", len(msgs))
 	run.MessageCount = len(msgs)
 
-	// Close the IMAP connection before analysis. Provider calls (SpamAssassin,
-	// AI) can take minutes when messages time out, causing the IMAP server to
-	// drop the idle connection. A fresh connection is opened for the move phase.
-	im.Close()
-
 	p, err = provider.New(prov.Type)
 	if err != nil {
 		logx.Errorf("Could not load provider: %v\n", err)
+		im.Close()
 		return
 	}
 
 	if err = p.Init(prov.Config); err != nil {
 		logx.Errorf("Could not init provider: %v\n", err)
+		im.Close()
 		return
 	}
 
-	// Phase 1: Analyze all messages, collect those to move
-	var toMove []imap.Message
+	moved := 0
 	for _, m := range msgs {
 		if wl, ok := ctx.Config.Whitelists[inbox.Whitelist]; ok {
 			trustedSender := false
@@ -134,25 +130,12 @@ func processInbox(ctx app.Context, inbox app.Inbox, prov app.Provider) {
 				logx.Debugf("Analyze only mode, not moving message #%d (%s)", m.UID, m.Subject)
 				continue
 			}
-			toMove = append(toMove, m)
-		}
-	}
 
-	// Phase 2: Reconnect and move spam messages
-	moved := 0
-	if len(toMove) > 0 {
-		if im, err = imap.New(inbox); err != nil {
-			logx.Errorf("Could not reconnect to IMAP for move phase: %v\n", err)
-			logx.Infof("Moved %d messages", moved)
-			return
-		}
-		if err = im.SelectInbox(); err != nil {
-			logx.Errorf("Could not select inbox for move phase: %v\n", err)
-			im.Close()
-			logx.Infof("Moved %d messages", moved)
-			return
-		}
-		for _, m := range toMove {
+			if err = im.EnsureConnected(); err != nil {
+				logx.Errorf("Could not move message (%s): %v\n", m.Subject, err)
+				continue
+			}
+
 			if inbox.MarkRead {
 				if err = im.MarkRead(m.UID); err != nil {
 					logx.Errorf("Could not mark message #%d (%s) read: %v\n", m.UID, m.Subject, err)
@@ -165,14 +148,12 @@ func processInbox(ctx app.Context, inbox app.Inbox, prov app.Provider) {
 			}
 			moved++
 		}
-		im.Close()
 	}
 	logx.Infof("Moved %d messages", moved)
 	run.MovedCount = moved
 
-	// NB: no trailing im.Close() here — unlike upstream v0.8.2. In the two-phase
-	// design the connection is already closed (line ~93 before analysis, or at
-	// the end of Phase 2 after the move), so closing again would be a double-close.
+	im.Close()
+
 	if !ctx.Options.AnalyzeOnly {
 		run.FinishedAt = time.Now()
 		if err = database.AddRun(&run); err != nil {
